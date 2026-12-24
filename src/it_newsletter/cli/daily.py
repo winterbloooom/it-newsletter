@@ -15,13 +15,12 @@ from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from google import genai
-
 from it_newsletter import email_builder, sender, state, store
 from it_newsletter.collect import collect
 from it_newsletter.store import collapse_translations
 from it_newsletter.config import get_gemini_api_key, get_smtp_password, load_config
 from it_newsletter.fetchers._common import Http
+from it_newsletter.llm import create_client
 from it_newsletter.rank import rank
 from it_newsletter.sites_index import sites_to_collect
 from it_newsletter.summarize import summarize_top
@@ -100,7 +99,7 @@ def _collect_and_rank(config, window, tz, now, only):  # noqa: PLR0913
     known = store.known_urls(settings.output.data_dir, today=now.date())
     articles, results = collect(config, window, sites=targets, known_urls=known)
 
-    client = genai.Client(api_key=get_gemini_api_key())
+    client = create_client(get_gemini_api_key())
     ranked = rank(client, articles, config.interests, settings.ranking, settings.llm)
     summarize_top(
         client, ranked, settings.llm,

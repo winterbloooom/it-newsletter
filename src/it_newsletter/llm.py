@@ -13,6 +13,9 @@ The free tier enforces two separate limits, and they need opposite responses:
                so once that is gone the run should give up on the remaining
                calls and deliver what it already has, rather than sleeping
                through a CI timeout for nothing.
+
+Overload and network failures are a third case, and the SDK's own retry covers
+them. It is told to leave 429 alone, because it cannot tell the two limits apart.
 """
 
 from __future__ import annotations
@@ -31,6 +34,16 @@ logger = logging.getLogger(__name__)
 
 T = TypeVar("T", bound=BaseModel)
 
+# The SDK defaults to v1, which rejects `system_instruction` for some models,
+# gemini-2.5-flash-lite among them.
+API_VERSION = "v1beta"
+
+# Without a limit, one stalled request blocks until CI kills the job and no
+# email goes out.
+REQUEST_TIMEOUT_MS = 120_000
+
+TRANSIENT_STATUS_CODES = [408, 500, 502, 503, 504]
+
 MAX_ATTEMPTS = 3
 DEFAULT_RETRY_DELAY = 30.0
 
@@ -40,6 +53,22 @@ _PER_DAY = re.compile(r"PerDay|per day|GenerateRequestsPerDay", re.I)
 
 class DailyQuotaExhausted(RuntimeError):
     """The per-day free-tier allowance for this model is spent."""
+
+
+def create_client(api_key: str) -> genai.Client:
+    """The Gemini client, with the API version, timeout and retries pinned."""
+    return genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(
+            api_version=API_VERSION,
+            timeout=REQUEST_TIMEOUT_MS,
+            retry_options=types.HttpRetryOptions(
+                attempts=MAX_ATTEMPTS,
+                initial_delay=10,
+                http_status_codes=TRANSIENT_STATUS_CODES,
+            ),
+        ),
+    )
 
 
 def generate_json(
