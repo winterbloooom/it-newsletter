@@ -91,6 +91,9 @@ def rank(
     Nothing is discarded and nothing is skipped. A bad score sinks an article
     to the bottom of the email's link list, where the reader can still see it,
     and the stored artifact keeps the complete record of the window either way.
+
+    Raises when no batch could be scored at all. Otherwise an outage would go
+    out as an ordinary digest in which nothing happened to be worth featuring.
     """
     if not articles:
         return []
@@ -98,6 +101,7 @@ def rank(
     logger.info("scoring %d article(s)", len(articles))
     candidates = articles
     interests_text = _format_interests(interests)
+    any_scored = False
 
     for start in range(0, len(candidates), ranking.batch_size):
         batch = candidates[start: start + ranking.batch_size]
@@ -105,16 +109,20 @@ def rank(
             time.sleep(llm.batch_delay)
         logger.info("ranking %d-%d of %d", start + 1, start + len(batch), len(candidates))
         try:
-            _apply_scores(
+            if _apply_scores(
                 client, batch, interests_text, llm,
                 valid_names={i.name for i in interests.interests},
-            )
+            ):
+                any_scored = True
         except DailyQuotaExhausted as e:
             # Everything scored so far is kept, and the rest fall to zero. A
             # partial ranking still delivers a useful digest.
             logger.error("%s; the remaining %d article(s) go unranked",
                          e, len(candidates) - start)
             break
+
+    if not any_scored:
+        raise RuntimeError("every ranking batch failed; see the errors above")
 
     return order(articles)
 
@@ -153,8 +161,11 @@ def _apply_scores(
     llm: LLMConfig,
     *,
     valid_names: set[str],
-) -> None:
-    """Score one batch in place. A failed batch leaves its articles at zero."""
+) -> bool:
+    """Score one batch in place, and report whether the call succeeded.
+
+    A failed batch leaves its articles at zero.
+    """
     listing = "\n".join(_format_article(i, a) for i, a in enumerate(batch))
     prompt = (
         f"# The reader's interests\n\n{interests_text}\n\n"
@@ -168,7 +179,7 @@ def _apply_scores(
     if response is None:
         for article in batch:
             article.score = article.score or 0
-        return
+        return False
 
     for entry in response.scores:
         if not 0 <= entry.index < len(batch):
@@ -180,4 +191,5 @@ def _apply_scores(
         # the ones that exist.
         article.interests = [name for name in entry.interests if name in valid_names]
         article.reason = entry.reason or None
+    return True
 
