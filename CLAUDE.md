@@ -26,7 +26,7 @@ Five stages, run daily by GitHub Actions: **collect → rank → summarize → s
 | `src/it_newsletter/fetchers/embedded.py` | JSON embedded in the page: JSON-LD, `__NEXT_DATA__`, RSC payloads. |
 | `src/it_newsletter/fetchers/html_list.py` | Config-driven fallback: list-page anchors plus detail-page metadata. |
 | `src/it_newsletter/fetchers/discover.py` | Probes a new site and reports which fetcher and parameters it needs. |
-| `src/it_newsletter/llm.py` | The single Gemini call path: structured output, and the free tier's two rate limits. |
+| `src/it_newsletter/llm.py` | The single Gemini call path: client setup (API version, timeout, retries), structured output, and the free tier's two rate limits. |
 | `src/it_newsletter/rank.py` | Gemini batch relevance scoring over collected metadata. |
 | `src/it_newsletter/summarize.py` | Summarizes the top K, from the feed's body where there is one. |
 | `src/it_newsletter/email_builder.py` | Renders the HTML and plain-text email. |

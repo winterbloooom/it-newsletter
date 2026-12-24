@@ -33,7 +33,8 @@ concurrency:
 jobs:
   digest:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Room for every Gemini call to time out on all of its attempts.
+    timeout-minutes: 50
 
     steps:
       - uses: actions/checkout@v4
